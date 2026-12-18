@@ -41,6 +41,7 @@ The difficulty was the data, not the idea: in the recordings, puncture samples w
 ## 🏗️ Architecture
 
 ```mermaid
+%%{init: {"htmlLabels": false}}%%
 flowchart LR
     S(["📡 Optical force sensor<br/>5 channels"]):::input --> Z["📏 Zero the force channel"]:::rule
     S --> MK["📍 Puncture marker channel"]:::input
