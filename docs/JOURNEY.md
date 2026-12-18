@@ -3,8 +3,8 @@
 | Stage | Question | Outcome | Next decision |
 |---|---|---|---|
 | 1. Inherit the baseline (07-09 to 07-11) | Can the lab's LSTM even run on the new recordings? | Typos in paths and class methods, no NaN or label checks | Fix the code before judging the model |
-| 2. Fixed LSTM (07-16) | How good is a clean LSTM? | Val loss 0.364, ROC-AUC 0.911, peak sinks to 0.8 to 0.9 late in a recording | Try a model that reads shape rather than sequence |
-| 3. 1D ResNet-18 (07-16) | Does a convolutional model see the puncture better? | Val loss 0.281, ROC-AUC 0.956 on the same windows | Keep the ResNet as the main line and push the LSTM to find the limit |
+| 2. Fixed LSTM (07-16) | How good is a clean LSTM? | Val loss 0.364, ROC-AUC 0.9107, peak sinks to 0.8 to 0.9 late in a recording | Try a model that reads shape rather than sequence |
+| 3. 1D ResNet-18 (07-16) | Does a convolutional model see the puncture better? | Val loss 0.281, ROC-AUC 0.9557 on the same windows | Keep the ResNet as the main line and push the LSTM to find the limit |
 | 4. Tuning (07-17 to 07-22) | Can settings fix peak saturation and early firing? | Early penalty gives AUC 0.084; smoothing only trades peak height for stability | Stop tuning, the problem is structural |
 | 5. Redesign (07-23) | What changes the formulation itself? | Five confidence levels, peak-aware batches, focal + dice + peak-forcing loss, staged training | Hand over with the system picture |
 | 6. Write-up (2026) | Do the numbers hold when the loaders are re-read? | Recording 18 sits in both splits; AUC is window-level, not timing | Corrected split and event-level metrics on the roadmap |
@@ -22,7 +22,7 @@ Without a baseline I could trust, any comparison later would be meaningless.
 
 ## 2. Fixed LSTM
 
-The clean LSTM reached validation loss 0.364 and ROC-AUC 0.911.
+The clean LSTM reached validation loss 0.364 and ROC-AUC 0.9107.
 The plots showed the weak spot better than the numbers did.
 Up to about sample 100,000 the prediction reached close to 1 at the puncture.
 After that it topped out at 0.8 or 0.9, and around sample 140,000 it fired before the smoothed label.
@@ -34,7 +34,7 @@ The puncture is a shape: a drop in the optical signal across hundreds of samples
 That argued for convolutions, which see local and global shape at once, and for residual paths, which pass the pattern through noise.
 I adapted ResNet-18 to one dimension: [2, 2, 2, 2] basic blocks, a 7-wide first convolution and 512-sample windows.
 Preprocessing, labels and validation recordings stayed exactly the same as for the LSTM, so the comparison is fair.
-The ResNet reached validation loss 0.281 and ROC-AUC 0.956.
+The ResNet reached validation loss 0.281 and ROC-AUC 0.9557.
 It also kept a steady prediction after sample 80,000, where the raw signal weakens.
 
 ## 4. Tuning

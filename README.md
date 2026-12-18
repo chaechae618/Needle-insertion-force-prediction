@@ -2,7 +2,7 @@
 
 A 1D ResNet-18 that reads the last 512 samples of an optical interferometer force signal and outputs the probability that the needle is at the moment of tissue puncture.
 The puncture region is about 0.04% of all samples, so most of the work went into labelling, sampling and loss design rather than the network.
-On the held-out recordings the ResNet reached **ROC-AUC 0.95577** against **0.91073** for the LSTM baseline (+4.5 points).
+On the held-out recordings the ResNet reached **ROC-AUC 0.9557** against **0.9107** for the LSTM baseline (+4.5 points).
 Validation loss fell from 0.364 to 0.281 (**-23%**).
 
 | | |
@@ -79,9 +79,9 @@ The comparison between them is therefore fair, even where the absolute numbers a
 
 | Model | Validation BCE loss | ROC-AUC (label > 0.8 as positive) |
 |---|---|---|
-| LSTM baseline, after fixing typos, NaN checks, ReLU, dropout 0.2 | 0.3643 | 0.91073 |
+| LSTM baseline, after fixing typos, NaN checks, ReLU, dropout 0.2 | 0.3643 | 0.9107 |
 | LSTM with early-prediction penalty (tuning attempt) | 0.3553 | 0.08361 |
-| **1D ResNet-18** | **0.2810** | **0.95577** |
+| **1D ResNet-18** | **0.2810** | **0.9557** |
 
 The ResNet's probability starts rising before the force jump and stays stable after sample 80,000, where the raw signal weakens.
 The LSTM's peak sank to 0.8 or 0.9 there and fired early around sample 140,000 (plots in `results/`).
@@ -104,7 +104,7 @@ That is what led to the redesign rather than more search.
 
 I re-read the data loaders for this README, and two points weaken the absolute numbers:
 
-1. **One recording overlaps.** Training uses recordings 1 to 18 and validation uses 18 to 20 (`range(1, 19)` and `range(18, 21)`), for both the 0800 and 1000 distances. So 2 of the 6 validation recordings were also trained on. Both models share the overlap, so the ranking stands, but the true held-out AUC is likely lower than 0.956.
+1. **One recording overlaps.** Training uses recordings 1 to 18 and validation uses 18 to 20 (`range(1, 19)` and `range(18, 21)`), for both the 0800 and 1000 distances. So 2 of the 6 validation recordings were also trained on. Both models share the overlap, so the ranking stands, but the true held-out AUC is likely lower than 0.9557.
 2. **Window AUC is not timing accuracy.** A window counts as positive when its smoothed label exceeds 0.8, which covers a band of samples around the puncture. AUC says the model ranks near-puncture windows above the rest. It does not say how many samples early or late the alarm fires, or how many false alarms occur per insertion. Those event-level numbers were never computed.
 
 ### Limitations
