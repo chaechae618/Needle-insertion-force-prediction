@@ -1,9 +1,18 @@
-# Needle puncture detection from optical force signals
+<div align="center">
 
-A 1D ResNet-18 that reads the last 512 samples of an optical interferometer force signal and outputs the probability that the needle is at the moment of tissue puncture.
-The puncture region is about 0.04% of all samples, so most of the work went into labelling, sampling and loss design rather than the network.
-On the held-out recordings the ResNet reached **ROC-AUC 0.9557** against **0.9107** for the LSTM baseline (+4.5 points).
-Validation loss fell from 0.364 to 0.281 (**-23%**).
+# 💉 Needle Puncture Detection
+
+### Feeling the moment a needle passes through tissue, from an optical force signal, in real time
+
+<img src="https://img.shields.io/badge/PyTorch-1D%20ResNet--18-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" alt="PyTorch 1D ResNet-18"> <img src="https://img.shields.io/badge/DGIST-IBOM%20Lab-0369A1?style=for-the-badge" alt="DGIST IBOM Lab"> <img src="https://img.shields.io/badge/ROC--AUC-0.9557-16A34A?style=for-the-badge" alt="ROC-AUC 0.9557">
+
+[Journey](docs/JOURNEY.md)
+
+</div>
+
+| 🎯 Problem | 🛠️ What I built | 📈 Result |
+|:--|:--|:--|
+| The puncture event is **0.04 %** of the signal, so a model that always says "no" is 99.96 % accurate and useless | A causal 1D ResNet-18 on 512-sample windows, with redesigned labels, sampling and losses for a very rare event | ROC-AUC **0.9557** vs **0.9107** for the LSTM baseline<br>Validation loss **-23 %** |
 
 | | |
 |---|---|
@@ -12,19 +21,43 @@ Validation loss fell from 0.364 to 0.281 (**-23%**).
 | My role | Owned the puncture task end to end: data cleaning, label design, sampling, model comparison, ablations |
 | Sibling work | [Bio-image-classification](https://github.com/chaechae618/Bio-image-classification) (X-ray needle safety) and [Medical-Robotic-Arm-Segmentation](https://github.com/chaechae618/Medical-Robotic-Arm-Segmentation), from the same internship |
 
-## Why this project
+## 💡 Why this exists
 
-During an epidural or spinal injection the clinician feels for a loss of resistance when the needle tip passes through a ligament.
-The lab builds an optical interferometer force sensor that sits on the needle, so that a robot or an assistive tool can feel that moment instead.
-The sensor produces a dense signal, but the event that matters is a few tens of samples long.
-If a model could flag it from the raw signal alone, the robot could stop or slow down in real time without waiting for imaging.
+> 🩺 *During an epidural, the clinician waits for a tiny "give" in the needle: the loss of resistance as the tip passes a ligament. Miss it and the needle goes too far.*
 
-The difficulty was the data, not the idea.
-In the 2025-07-09 recordings, puncture samples made up about 0.04% of the signal.
-A model that always says "no puncture" is 99.96% accurate and useless.
-The LSTM I inherited also had typos in variable names, file paths and class methods, and no check for NaN rows or invalid labels. The first week went into making a baseline that could be trusted at all.
+The lab builds an optical interferometer force sensor that sits on the needle, so a robot or an assistive tool can feel that moment too. The sensor produces a dense signal. The moment that matters is a few tens of samples long.
 
-## Design decisions
+The difficulty was the data, not the idea: in the recordings, puncture samples were about **0.04 %** of the signal. The LSTM I inherited also had broken paths, typos and no checks for bad rows, so the first week went into a baseline that could be trusted at all.
+
+**The question:** can a model flag the puncture from the raw signal alone, early enough for a robot to slow down?
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    S(["📡 Optical force sensor<br/>5 channels"]):::input --> Z["📏 Zero the force channel"]:::rule
+    S --> MK["📍 Puncture marker channel"]:::input
+    MK --> LB["🎯 Soft labels around the event<br/>Gaussian or 5 confidence levels"]:::rule
+    Z & LB --> W["🪟 Causal windows of 512"]:::rule
+    W --> WS["⚖️ Weighted sampler<br/>rare peaks shown often"]:::rule
+    WS --> R["🧠 1D ResNet-18"]:::ai
+    R --> P["🚦 Puncture probability"]:::out
+    P --> E["📊 ROC-AUC on held-out recordings"]:::out
+    classDef input fill:#FFF3E0,stroke:#FB8C00,stroke-width:2px,color:#E65100
+    classDef ai fill:#EDE7F6,stroke:#7E57C2,stroke-width:2px,color:#4527A0
+    classDef rule fill:#E8F5E9,stroke:#43A047,stroke-width:2px,color:#1B5E20
+    classDef store fill:#E3F2FD,stroke:#1E88E5,stroke-width:2px,color:#0D47A1
+    classDef out fill:#FCE4EC,stroke:#D81B60,stroke-width:2px,color:#880E4F
+    classDef warn fill:#FFEBEE,stroke:#E53935,stroke-width:2px,color:#B71C1C
+    classDef hw fill:#ECEFF1,stroke:#546E7A,stroke-width:2px,color:#263238
+```
+
+The redesign in `model/new_data/lstm_multistage_final.py` replaces the smoothing step with five confidence levels around the puncture: 0.2, 0.4, 0.7, 1.0, 0.7, 0.4.
+It also builds batches with a fixed share of peak windows (30% in the code, 40% in the 07-23 slides).
+The loss is focal loss (alpha 0.99, gamma 2) plus dice loss (weight 0.3) plus a peak-forcing term.
+Training runs in three stages: background (15 epochs), peak (25), then fusion of the two heads (30).
+
+## 🧭 Design decisions
 
 | Decision | Alternative we rejected | Why |
 |---|---|---|
@@ -36,28 +69,7 @@ The LSTM I inherited also had typos in variable names, file paths and class meth
 | Drop the 0600 needle-distance set | Keep all three sets | Its signal saturates (beyond +-3.05) for long stretches, and cutting those stretches out broke the time axis |
 | Redesign: five confidence levels, peak-aware batches, focal + dice + peak-forcing loss, staged training | More hyperparameter search | Tuning had stopped moving the result (see Evaluation). The failure was structural, so the fix had to be in labels, sampling and loss |
 
-## How it works
-
-```mermaid
-flowchart LR
-    A["SavedData_NNN.bin<br/>5 float32 channels"] --> B["channel 0 minus its first value"]
-    A --> C["channel 4 puncture marker"]
-    C --> D["+-20 samples around the puncture = 1"]
-    D --> E["Gaussian smoothing<br/>k 10001, sigma 500"]
-    B --> F["causal windows of 512"]
-    E --> F
-    F --> G["weighted sampler<br/>label > 0.8"]
-    G --> H["1D ResNet-18"]
-    H --> I["puncture probability"]
-    I --> J["ROC-AUC and BCE loss<br/>on held-out recordings"]
-```
-
-The redesign in `model/new_data/lstm_multistage_final.py` replaces the smoothing step with five confidence levels around the puncture: 0.2, 0.4, 0.7, 1.0, 0.7, 0.4.
-It also builds batches with a fixed share of peak windows (30% in the code, 40% in the 07-23 slides).
-The loss is focal loss (alpha 0.99, gamma 2) plus dice loss (weight 0.3) plus a peak-forcing term.
-Training runs in three stages: background (15 epochs), peak (25), then fusion of the two heads (30).
-
-## Installation and usage
+## 🚀 Quick start
 
 The recordings belong to the lab and are not in this repository.
 Each script reads `T2D_<distance>/SavedData_<NNN>.bin` under `file_dir`.
@@ -70,7 +82,10 @@ python model/new_data/lstm_base.py            # LSTM baseline on the same split
 python model/new_data/lstm_multistage_final.py
 ```
 
-## Evaluation
+## 📊 Evaluation
+
+> [!IMPORTANT]
+> On held-out recordings the 1D ResNet-18 reached **ROC-AUC 0.9557** against **0.9107** for the LSTM baseline.
 
 ### Does the ResNet beat the LSTM on the same windows?
 
@@ -113,7 +128,7 @@ I re-read the data loaders for this README, and two points weaken the absolute n
 - The redesign is implemented in code, but the slides record no score for it. The headline remains the ResNet run.
 - There was no separate test set: validation was used both for early stopping and for reporting.
 
-## What came next
+## 🔭 What came next
 
 The final internship presentation (2025-07-31) combined this task with the two vision tasks into one picture of a procedure-assist system.
 The robot arm is segmented in camera images, the needle and the reference line are found in the C-arm X-ray, and the force signal says when the tip has passed through.
@@ -125,7 +140,7 @@ Roadmap:
 3. Run the five-level ResNet variant against the smoothed-label ResNet under the corrected split.
 4. Measure inference time per 512-sample window on the lab's embedded controller.
 
-## Repository layout
+## 🗂️ Repository layout
 
 ```
 model/
@@ -140,7 +155,7 @@ results/                             prediction plots for the LSTM and the ResNe
 docs/JOURNEY.md                      week-by-week decisions
 ```
 
-## What I learned
+## 🧠 What I learned
 
 The model was the easy part.
 Two choices decided whether the score meant anything: where the label sits and which recordings are held out.
