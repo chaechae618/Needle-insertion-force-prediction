@@ -21,6 +21,13 @@
 | My role | Owned the puncture task end to end: data cleaning, label design, sampling, model comparison, ablations |
 | Sibling work | [Bio-image-classification](https://github.com/chaechae618/Bio-image-classification) (X-ray needle safety) and [Medical-Robotic-Arm-Segmentation](https://github.com/chaechae618/Medical-Robotic-Arm-Segmentation), from the same internship |
 
+## 📌 Overview
+
+A 1D ResNet-18 that reads the last 512 samples of an optical interferometer force signal and outputs the probability that the needle is at the moment of tissue puncture.
+The puncture region is about 0.04% of all samples, so most of the work went into labelling, sampling and loss design rather than the network.
+On the held-out recordings the ResNet reached **ROC-AUC 0.9557** against **0.9107** for the LSTM baseline (+4.5 points).
+Validation loss fell from 0.364 to 0.281 (**-23%**).
+
 ## 💡 Why this exists
 
 > 🩺 *During an epidural, the clinician waits for a tiny "give" in the needle: the loss of resistance as the tip passes a ligament. Miss it and the needle goes too far.*
